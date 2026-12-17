@@ -28,13 +28,17 @@
 5. 운영은 `bash CICDtools/check_health.sh`, Private QA는 `bash CICDtools/PrivateQuickDeploy/private_qa.sh status`로 점검합니다. QA에서는 ELK를 실행하지 않습니다. 운영은 신규 인덱스의 문서 증가와 `_ilm/explain`, Kibana 상태도 확인합니다.
 6. 실패하면 기존 이미지와 설정, 웹 번들로 되돌리고 원래 볼륨을 연결합니다. 데이터 복원이 필요한 경우에만 검증한 백업을 사용합니다. 볼륨 삭제나 Docker 로그 파일 직접 수정은 피합니다.
 
-## 정리 작업
+## 로그 수집 확인
 
 운영 스택에서 Filebeat 8.9는 Docker API 1.44를 사용합니다. 다른 엔진에서는
 `docker version`으로 서버의 지원 범위를 확인하고 `FILEBEAT_DOCKER_API_VERSION`을 지정합니다.
 수집이 끊기면 Filebeat의 `filtered`와 `published` 수치를 비교하고 컨테이너 이름이 인식되는지 확인합니다.
 Kibana가 503을 반환하면 Elasticsearch의 기본 샤드와 `kibana_system` 인증 상태를 함께 확인합니다.
 새로 생성한 환경 파일만으로 기존 Elasticsearch 볼륨의 내부 계정 비밀번호가 바뀌지는 않습니다.
+Elasticsearch 힙은 `TCP_ES_HEAP`으로 지정합니다. 기본 1 GiB이며, Filebeat는 한 번에 최대 64건을 전송합니다.
+HTTP 429가 반복되면 힙 사용량과 회로 차단기 작동 횟수, 대기 중인 클러스터 작업을 점검합니다.
+
+## 정리 작업
 
 아래 명령은 저장소 루트에서 실행합니다. Docker를 직접 쓸 수 있으면 `export CICD_NO_SUDO=1`을 설정합니다.
 기본 동작은 대상 수와 크기를 조회합니다. 두 명령은 각각 해당 환경에서만 실행합니다.

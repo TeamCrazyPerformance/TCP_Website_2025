@@ -30,6 +30,7 @@ processors:
 
 output.elasticsearch:
   hosts: ["elasticsearch:9200"]
+  bulk_max_size: 64
   username: "elastic"
   password: "${ELASTIC_PASSWORD}"
   index: "docker-logs-tcp-%{+yyyy.MM.dd}"
