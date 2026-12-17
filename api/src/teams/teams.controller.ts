@@ -1,4 +1,5 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Patch, Post, Req, UseGuards, UseInterceptors, UploadedFile } from '@nestjs/common';
+import { CleanupFailedUpload } from '../uploads/upload';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { TeamsService } from './teams.service';
 import { CreateTeamDto } from './dto/create-team.dto';
@@ -22,7 +23,7 @@ export class TeamsController {
     // 팀 이미지 업로드 
     @Post('upload-image')
     @UseGuards(AuthGuard('jwt'))
-    @UseInterceptors(FileInterceptor('image'))
+    @UseInterceptors(FileInterceptor('image'), CleanupFailedUpload)
     uploadImage(@UploadedFile() file: Express.Multer.File) {
         return this.teamsService.uploadImage(file);
     }

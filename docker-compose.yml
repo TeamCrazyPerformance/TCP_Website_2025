@@ -1,6 +1,13 @@
-﻿services:
+﻿x-bounded-logs: &bounded-logs
+  driver: json-file
+  options:
+    max-size: "50m"
+    max-file: "3"
+
+services:
   # Reverse proxy (외부 공개, public entrypoint -> web/api)
   reverse-proxy:
+    logging: *bounded-logs
     image: nginx:1.25-alpine
     container_name: reverse-proxy
     depends_on:
@@ -22,6 +29,7 @@
 
   # Static web (정적 자산 서빙, serves built frontend from ./web/dist)
   web:
+    logging: *bounded-logs
     image: nginx:1.25-alpine
     container_name: web
     # 프론트엔드 빌드 산출물(ex. React/Vite의 dist)을 아래 경로에 지정
@@ -36,6 +44,7 @@
 
   # API (NestJS)
   api:
+    logging: *bounded-logs
     build: ./api
     container_name: api
     # 프로덕션에서 직접 공개하지 않고 reverse-proxy 통해 접근하도록 expose 사용
@@ -66,8 +75,6 @@
     depends_on:
       db:
         condition: service_healthy
-      logstash:
-        condition: service_started
     command: sh -c "npx typeorm migration:run -d dist/data-source.js && node dist/main.js"
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/health/live || exit 1"]
@@ -80,6 +87,7 @@
 
   # PostgreSQL
   db:
+    logging: *bounded-logs
     image: postgres:16-alpine
     container_name: db
     env_file:
@@ -100,6 +108,7 @@
 
   # Technical article pipeline database (isolated from the website PostgreSQL DB)
   pipeline-mysql:
+    logging: *bounded-logs
     image: mysql:8.4
     container_name: pipeline-mysql
     profiles: ["tech-articles"]
@@ -126,6 +135,7 @@
 
   # One-shot, checksum-verified pipeline schema migration
   pipeline-migrate:
+    logging: *bounded-logs
     build:
       context: ./tech-article-pipeline
     container_name: pipeline-migrate
@@ -145,6 +155,7 @@
 
   # Independent FastAPI service with its durable worker in the same process
   tech-article-pipeline:
+    logging: *bounded-logs
     build:
       context: ./tech-article-pipeline
     container_name: tech-article-pipeline
@@ -183,8 +194,23 @@
     networks: [internal]
     restart: unless-stopped
 
+  # Install delete-only policies before either log shipper creates daily indices.
+  log-policies:
+    logging: *bounded-logs
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.9.0
+    env_file: [./envs/elk.env]
+    entrypoint: ["bash", "/setup-log-policies.sh"]
+    volumes:
+      - ./elk/setup-log-policies.sh:/setup-log-policies.sh:ro
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    networks: [internal]
+    restart: "no"
+
   # Logstash (pipeline in ./elk/logstash)
   logstash:
+    logging: *bounded-logs
     image: docker.elastic.co/logstash/logstash:8.9.0
     container_name: logstash
     env_file:
@@ -200,19 +226,24 @@
       timeout: 5s
       retries: 10
     depends_on:
-      - elasticsearch
+      log-policies:
+        condition: service_completed_successfully
     networks: [internal]
     restart: unless-stopped
 
   # Elasticsearch single-node (secured)
   elasticsearch:
+    logging: *bounded-logs
     image: docker.elastic.co/elasticsearch/elasticsearch:8.9.0
     container_name: elasticsearch
     env_file:
       - ./envs/elk.env
     environment:
       - discovery.type=single-node
-      - ES_JAVA_OPTS=-Xms512m -Xmx512m
+      - >-
+        ES_JAVA_OPTS=-Xms512m -Xmx512m -Xlog:disable
+        -Xlog:all=warning:stderr:utctime,level,tags
+        -Xlog:gc*,safepoint:file=logs/gc.log:utctime,level,pid,tags:filecount=4,filesize=16m
       # X-Pack 보안 활성화 (프로덕션)
       - xpack.security.enabled=true
     # 내부 네트워크에서만 접근 가능 (보안)
@@ -231,6 +262,7 @@
 
   # Kibana
   kibana:
+    logging: *bounded-logs
     image: docker.elastic.co/kibana/kibana:8.9.0
     container_name: kibana
     env_file:
@@ -253,17 +285,33 @@
 
   # Filebeat (collects container logs to Elasticsearch)
   filebeat:
+    logging: *bounded-logs
     image: docker.elastic.co/beats/filebeat:8.9.0
     container_name: filebeat
     user: root # Docker 소켓 접근을 위해 root 권한 필요
     env_file:
       - ./envs/elk.env
+    # A Git checkout may replace the bind-mounted file and change its owner.
+    # Keep strict Filebeat permissions on a private copy inside this container.
+    entrypoint:
+      - /usr/bin/tini
+      - --
+      - /bin/sh
+      - -ec
+      - |
+        umask 077
+        cp /config/filebeat.yml /tmp/tcp-filebeat.yml
+        chmod 600 /tmp/tcp-filebeat.yml
+        exec filebeat -e -c /tmp/tcp-filebeat.yml
+    command: []
     volumes:
-      - ./elk/filebeat/filebeat.yml:/usr/share/filebeat/filebeat.yml:ro
+      - filebeat-data:/usr/share/filebeat/data
+      - ./elk/filebeat/filebeat.yml:/config/filebeat.yml:ro
       - /var/lib/docker/containers:/var/lib/docker/containers:ro
       - /var/run/docker.sock:/var/run/docker.sock:ro
     depends_on:
-      - elasticsearch
+      log-policies:
+        condition: service_completed_successfully
     networks: [internal]
     restart: unless-stopped
 
@@ -276,4 +324,5 @@ networks:
 volumes:
   db-data:
   es-data:
+  filebeat-data:
   pipeline-mysql-data:

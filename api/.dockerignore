@@ -1,3 +1,12 @@
 Dockerfile
 node_modules
 dist
+logs
+*.log
+.env*
+uploads/**
+!uploads/profiles/
+uploads/profiles/**
+!uploads/profiles/default_profile_image.webp
+!uploads/profiles/default_admin_profile_image.webp
+!uploads/profiles/default_graduate_profile_image.webp

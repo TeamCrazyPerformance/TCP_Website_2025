@@ -1,7 +1,14 @@
 name: tcp-tech-article-pipeline
 
+x-bounded-logs: &bounded-logs
+  driver: json-file
+  options:
+    max-size: "50m"
+    max-file: "3"
+
 services:
   pipeline-mysql:
+    logging: *bounded-logs
     image: mysql:8.4
     restart: unless-stopped
     environment:
@@ -22,6 +29,7 @@ services:
       start_period: 20s
 
   pipeline-migrate:
+    logging: *bounded-logs
     build:
       context: .
     restart: "no"
@@ -38,6 +46,7 @@ services:
         condition: service_healthy
 
   tech-article-pipeline:
+    logging: *bounded-logs
     build:
       context: .
     restart: unless-stopped
@@ -64,6 +73,7 @@ services:
       start_period: 15s
 
   pipeline-gemini-smoke:
+    logging: *bounded-logs
     profiles: ["gemini-smoke"]
     build:
       context: .

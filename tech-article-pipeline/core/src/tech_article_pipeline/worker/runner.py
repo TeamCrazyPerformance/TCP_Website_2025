@@ -48,16 +48,21 @@ class DurableWorker:
         self._stop.set()
 
     async def _consumer(self, worker_index: int) -> None:
-        del worker_index
+        failures = 0
         while not self._stop.is_set():
+            delay = self.poll_seconds
             try:
                 processed = await asyncio.to_thread(self.process_once)
+                failures = 0
             except Exception:
-                logger.exception("Pipeline worker loop failed; polling will resume.")
+                failures += 1
+                if failures == 1 or failures % 30 == 0:
+                    logger.exception("Worker %s failed %s consecutive polls", worker_index, failures)
+                delay = max(delay, min(60, 2 ** min(failures, 6)))
                 processed = False
             if not processed:
                 with suppress(TimeoutError):
-                    await asyncio.wait_for(self._stop.wait(), timeout=self.poll_seconds)
+                    await asyncio.wait_for(self._stop.wait(), timeout=delay)
 
     def process_once(self) -> bool:
         job = self.repository.claim_job(lease_seconds=self.lease_seconds)

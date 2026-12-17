@@ -1,6 +1,6 @@
 import { ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { MoreThan, Repository } from 'typeorm';
 import * as bcrypt from 'bcrypt';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
@@ -170,9 +170,9 @@ export class AuthService {
         throw new UnauthorizedException('사용자를 찾을 수 없습니다.');
       }
 
-      // 사용자의 모든 refresh token 조회
+      // 유효 기간이 남은 refresh token만 조회
       const storedTokens = await this.refreshTokenRepo.find({
-        where: { user_id: payload.sub },
+        where: { user_id: payload.sub, expires_at: MoreThan(new Date()) },
       });
 
       if (storedTokens.length === 0) {
@@ -222,7 +222,7 @@ export class AuthService {
     if (refreshToken) {
       // 특정 토큰만 삭제 (현재 디바이스만 로그아웃)
       const storedTokens = await this.refreshTokenRepo.find({
-        where: { user_id: userId },
+        where: { user_id: userId, expires_at: MoreThan(new Date()) },
       });
 
       for (const storedToken of storedTokens) {

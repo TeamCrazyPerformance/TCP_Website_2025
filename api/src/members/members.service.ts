@@ -1,6 +1,8 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, IsNull, Not } from 'typeorm';
+import { generated } from '../uploads/references';
+import { removeUpload } from '../uploads/upload';
 import * as fs from 'fs';
 import * as path from 'path';
 import { User } from './entities/user.entity';
@@ -63,31 +65,18 @@ export class MembersService {
       throw new NotFoundException('사용자를 찾을 수 없습니다.');
     }
 
-    // 2. 기존 프로필 이미지 삭제 (기본 이미지가 아닌 경우만)
-    if (user.profile_image && user.profile_image !== 'default_profile_image.png') {
-      const oldImagePath = path.join(this.profilesPath, user.profile_image);
-      if (fs.existsSync(oldImagePath)) {
-        try {
-          fs.unlinkSync(oldImagePath);
-        } catch (error) {
-          console.error(`Failed to delete profile image: ${oldImagePath}`, error);
-        }
-      }
-    }
-
-    // 3. 새 파일명 생성 (userId.확장자)
-    const ext = path.extname(file.originalname).toLowerCase();
-    const newFileName = `${userId}${ext}`;
-    const newFilePath = path.join(this.profilesPath, newFileName);
-
-    // 4. Multer가 저장한 임시 파일을 새 경로로 이동
-    fs.renameSync(file.path, newFilePath);
-
-    // 5. DB에 프로필 이미지 경로 업데이트
-    user.profile_image = newFileName;
+    const previous = user.profile_image;
+    user.profile_image = file.filename;
     await this.userRepository.save(user);
+    await this.removePersonalImage(previous);
+    return { profile_image: '/profiles/' + file.filename };
+  }
 
-    return { profile_image: `/profiles/${newFileName}` };
+  private async removePersonalImage(name: string | null) {
+    // Only our own generated names. Never remove shared defaults or external paths.
+    if (name && generated.profiles.test(name)) {
+      await removeUpload(path.join(this.profilesPath, name));
+    }
   }
 
   /**
@@ -118,29 +107,10 @@ export class MembersService {
     // 기본 이미지 결정
     const defaultImageName = this.getDefaultImageName(user);
 
-    // 기존 이미지가 있고 기본값이 아니라면 파일 삭제
-    // (기본 이미지들은 삭제하면 안 됨)
-    const isDefaultImage = [
-      'default_profile_image.png',
-      'default_profile_image.webp',
-      'default_graduate_profile_image.webp',
-      'default_admin_profile_image.webp'
-    ].includes(user.profile_image);
-
-    if (user.profile_image && !isDefaultImage && !user.profile_image.startsWith('http')) {
-      const oldImagePath = path.join(this.profilesPath, user.profile_image);
-      if (fs.existsSync(oldImagePath)) {
-        try {
-          fs.unlinkSync(oldImagePath);
-        } catch (error) {
-          console.error(`Failed to delete profile image: ${oldImagePath}`, error);
-        }
-      }
-    }
-
-    // DB 업데이트: 상태에 맞는 기본값으로 설정
+    const previous = user.profile_image;
     user.profile_image = defaultImageName;
     await this.userRepository.save(user);
+    await this.removePersonalImage(previous);
 
     return { profile_image: `/profiles/${defaultImageName}` };
   }
