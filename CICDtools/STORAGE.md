@@ -30,6 +30,12 @@
 
 ## 정리 작업
 
+운영 스택에서 Filebeat 8.9는 Docker API 1.44를 사용합니다. 다른 엔진에서는
+`docker version`으로 서버의 지원 범위를 확인하고 `FILEBEAT_DOCKER_API_VERSION`을 지정합니다.
+수집이 끊기면 Filebeat의 `filtered`와 `published` 수치를 비교하고 컨테이너 이름이 인식되는지 확인합니다.
+Kibana가 503을 반환하면 Elasticsearch의 기본 샤드와 `kibana_system` 인증 상태를 함께 확인합니다.
+새로 생성한 환경 파일만으로 기존 Elasticsearch 볼륨의 내부 계정 비밀번호가 바뀌지는 않습니다.
+
 아래 명령은 저장소 루트에서 실행합니다. Docker를 직접 쓸 수 있으면 `export CICD_NO_SUDO=1`을 설정합니다.
 기본 동작은 대상 수와 크기를 조회합니다. 두 명령은 각각 해당 환경에서만 실행합니다.
 
