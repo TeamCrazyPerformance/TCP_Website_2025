@@ -215,6 +215,10 @@ services:
     container_name: logstash
     env_file:
       - ./envs/elk.env
+    environment:
+      # Low-volume, single-node deployment sharing RAM with both databases.
+      LS_JAVA_OPTS: "-Xms384m -Xmx384m"
+      PIPELINE_WORKERS: "1"
     # 내부 네트워크에서만 접근 가능 (보안)
     expose:
       - "5000"
@@ -269,6 +273,7 @@ services:
       - ./envs/elk.env
     environment:
       - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+      - NODE_OPTIONS=--max-old-space-size=768
     depends_on:
       - elasticsearch
     volumes:

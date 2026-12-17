@@ -27,7 +27,8 @@ printf 'visible-answer\nnever-log-this-secret\n' \
       cicd_read_prompt plain "PROMPT_PLAIN"
       cicd_read_secret_prompt secret "PROMPT_SECRET"
       printf "PLAIN=%s SECRET_LENGTH=%s\n" "$plain" "${#secret}"
-    ' _ "$prompt_fixture" >"$prompt_output" 2>&1
+    ' _ "$prompt_fixture" 2>&1 | cat >"$prompt_output"
+# Wait for the logging subprocess to close its output before checking the prompts.
 grep -Eq '^[[:space:]]*PROMPT_PLAIN$' "$prompt_output" || fail "plain prompt was delayed by logging"
 grep -Eq '^[[:space:]]*PROMPT_SECRET$' "$prompt_output" || fail "secret prompt was delayed by logging"
 grep -Eq '^[[:space:]]*PLAIN=visible-answer SECRET_LENGTH=21$' "$prompt_output" || fail "prompt input was not preserved"
