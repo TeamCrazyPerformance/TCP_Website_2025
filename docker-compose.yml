@@ -215,6 +215,11 @@ services:
     container_name: logstash
     env_file:
       - ./envs/elk.env
+    environment:
+      # Low-volume, single-node deployment sharing RAM with both databases.
+      LS_JAVA_OPTS: "-Xms384m -Xmx384m"
+      PIPELINE_WORKERS: "1"
+      XPACK_MONITORING_ENABLED: "false"
     # 내부 네트워크에서만 접근 가능 (보안)
     expose:
       - "5000"
@@ -269,6 +274,7 @@ services:
       - ./envs/elk.env
     environment:
       - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+      - NODE_OPTIONS=--max-old-space-size=768
     depends_on:
       - elasticsearch
     volumes:
@@ -289,6 +295,9 @@ services:
     image: docker.elastic.co/beats/filebeat:8.9.0
     container_name: filebeat
     user: root # Docker 소켓 접근을 위해 root 권한 필요
+    environment:
+      # Filebeat 8.9 negotiates up to v1.42. Docker Engine 29.1 requires v1.44.
+      DOCKER_API_VERSION: "${FILEBEAT_DOCKER_API_VERSION:-1.44}"
     env_file:
       - ./envs/elk.env
     # A Git checkout may replace the bind-mounted file and change its owner.
