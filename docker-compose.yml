@@ -246,7 +246,7 @@ services:
     environment:
       - discovery.type=single-node
       - >-
-        ES_JAVA_OPTS=-Xms512m -Xmx512m -Xlog:disable
+        ES_JAVA_OPTS=-Xms${TCP_ES_HEAP:-1g} -Xmx${TCP_ES_HEAP:-1g} -Xlog:disable
         -Xlog:all=warning:stderr:utctime,level,tags
         -Xlog:gc*,safepoint:file=logs/gc.log:utctime,level,pid,tags:filecount=4,filesize=16m
       # X-Pack 보안 활성화 (프로덕션)
