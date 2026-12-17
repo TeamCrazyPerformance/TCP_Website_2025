@@ -40,8 +40,7 @@ cicd_stage_frontend
 
 cicd_print_step 3 8 "🖥️" "Apply Elasticsearch and Filebeat host settings / 호스트 설정 적용"
 cicd_as_root sysctl -w vm.max_map_count=262144 >/dev/null
-cicd_as_root chown root:root "$CICD_PROJECT_ROOT/elk/filebeat/filebeat.yml"
-cicd_as_root chmod 600 "$CICD_PROJECT_ROOT/elk/filebeat/filebeat.yml"
+chmod go-w "$CICD_PROJECT_ROOT/elk/filebeat/filebeat.yml"
 
 cicd_print_step 4 8 "🗄️" "Start PostgreSQL and observability services / DB·ELK 기동"
 cicd_compose up -d db elasticsearch logstash kibana filebeat

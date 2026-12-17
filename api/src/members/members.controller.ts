@@ -8,10 +8,10 @@ import {
     UploadedFile,
     ParseFilePipe,
     MaxFileSizeValidator,
-    FileTypeValidator,
     Req,
     BadRequestException,
 } from '@nestjs/common';
+import { CleanupFailedUpload } from '../uploads/upload';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { MembersService } from './members.service';
 import { PublicUserDto } from './dto/public-user.dto';
@@ -34,7 +34,7 @@ export class MembersController {
      */
     @Patch('me/profile-image')
     @UseGuards(JwtAuthGuard)
-    @UseInterceptors(FileInterceptor('file'))
+    @UseInterceptors(FileInterceptor('file'), CleanupFailedUpload)
     async updateProfileImage(
         @UploadedFile(
             new ParseFilePipe({

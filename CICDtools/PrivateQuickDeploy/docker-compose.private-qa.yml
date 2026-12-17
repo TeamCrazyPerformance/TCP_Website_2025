@@ -28,8 +28,15 @@ x-pipeline-environment: &pipeline-environment
   TECH_ARTICLE_MYSQL_USER: ${TECH_ARTICLE_MYSQL_USER:-pipeline}
   TECH_ARTICLE_MYSQL_PASSWORD: ${TECH_ARTICLE_MYSQL_PASSWORD:?run bash private_qa.sh setup first}
 
+x-bounded-logs: &bounded-logs
+  driver: json-file
+  options:
+    max-size: "50m"
+    max-file: "3"
+
 services:
   postgres:
+    logging: *bounded-logs
     image: postgres:16-alpine
     command:
       - postgres
@@ -57,6 +64,7 @@ services:
     restart: unless-stopped
 
   pipeline-mysql:
+    logging: *bounded-logs
     image: mysql:8.4
     environment:
       MYSQL_DATABASE: ${TECH_ARTICLE_MYSQL_DATABASE:-tech_articles}
@@ -82,6 +90,7 @@ services:
     restart: unless-stopped
 
   pipeline-migrate:
+    logging: *bounded-logs
     image: tcp-private-qa-pipeline:local
     command: ["python", "-m", "tech_article_pipeline.persistence.migrate"]
     environment: *pipeline-environment
@@ -93,6 +102,7 @@ services:
     restart: "no"
 
   tech-article-pipeline:
+    logging: *bounded-logs
     image: tcp-private-qa-pipeline:local
     build:
       context: ../../tech-article-pipeline
@@ -125,6 +135,7 @@ services:
     restart: unless-stopped
 
   api-migrate:
+    logging: *bounded-logs
     image: tcp-private-qa-api:local
     command: ["npx", "typeorm", "migration:run", "-d", "dist/data-source.js"]
     environment: *api-environment
@@ -136,6 +147,7 @@ services:
     restart: "no"
 
   api-seed:
+    logging: *bounded-logs
     image: tcp-private-qa-api:local
     command: ["node", "dist/seed.js"]
     environment:
@@ -153,6 +165,7 @@ services:
     restart: "no"
 
   api:
+    logging: *bounded-logs
     image: tcp-private-qa-api:local
     build:
       context: ../../api
@@ -181,6 +194,7 @@ services:
     restart: unless-stopped
 
   web:
+    logging: *bounded-logs
     image: tcp-private-qa-web:local
     build:
       context: ../../web
@@ -197,6 +211,7 @@ services:
     restart: unless-stopped
 
   reverse-proxy:
+    logging: *bounded-logs
     image: nginx:1.25-alpine
     ports:
       - "${PRIVATE_QA_BIND_ADDRESS:-0.0.0.0}:${PRIVATE_QA_HTTP_PORT:-8088}:80"

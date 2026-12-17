@@ -354,23 +354,8 @@ export default function RecruitTeamModal({ isOpen, onClose, onAddTeam, onUpdateT
       setIsSubmitting(true);
 
       // 이미지 처리
-      let projectImageUrl = form.projectImage;
       const oldImageUrl = initialData?.projectImage || '';
-
-      // 새 이미지가 선택된 경우
-      if (imageFile) {
-        // 기존 이미지 삭제 (교체시)
-        if (oldImageUrl && isEditMode) {
-          await deleteOldImage(oldImageUrl);
-        }
-        // 새 이미지 업로드
-        projectImageUrl = await uploadImage();
-      }
-      // 이미지가 제거된 경우 (form.projectImage가 빈 문자열)
-      else if (!form.projectImage && oldImageUrl && isEditMode) {
-        await deleteOldImage(oldImageUrl);
-        projectImageUrl = '';
-      }
+      const projectImageUrl = imageFile ? await uploadImage() : form.projectImage;
 
       let team;
 
@@ -409,6 +394,9 @@ export default function RecruitTeamModal({ isOpen, onClose, onAddTeam, onUpdateT
           headers: { Authorization: `Bearer ${token}` },
         });
 
+        if (oldImageUrl && oldImageUrl !== projectImageUrl) {
+          await deleteOldImage(oldImageUrl);
+        }
         if (onUpdateTeam) onUpdateTeam(mapResponseTeam(team));
         alert('모집글이 수정되었습니다.');
 

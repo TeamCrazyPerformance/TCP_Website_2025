@@ -64,6 +64,7 @@ private_qa_setup_logging() {
   local command_name="$1" log_dir="$PRIVATE_QA_DIR/logs" log_file
   mkdir -p "$log_dir"
   chmod 700 "$log_dir"
+  cicd_rotate_execution_logs "$log_dir"
   log_file="$log_dir/execution_$(date +%Y-%m-%d).log"
 
   if [[ -z "${PRIVATE_QA_LOGGING_ACTIVE:-}" ]]; then

@@ -22,6 +22,7 @@ import {
   StreamableFile,
 } from '@nestjs/common';
 import type { Response } from 'express';
+import { CleanupFailedUpload } from '../uploads/upload';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { StudyService } from './study.service';
 
@@ -307,7 +308,7 @@ export class StudyController {
   @HttpCode(HttpStatus.CREATED)
   @UseGuards(AuthGuard('jwt'), StudyRolesGuard)
   @StudyRoles(StudyMemberRole.LEADER)
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(FileInterceptor('file'), CleanupFailedUpload)
   async uploadResource(
     @Param('id', ParseIntPipe) id: number,
     @UploadedFile(

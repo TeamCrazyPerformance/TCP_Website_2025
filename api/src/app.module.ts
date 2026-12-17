@@ -50,7 +50,8 @@ import { TechArticlesModule } from './tech-articles/tech-articles.module';
         database: config.get<string>('DB_NAME') || 'mydb',
         entities: [__dirname + '/**/*.entity{.ts,.js}'],
         synchronize: false, // 프로덕션에서는 반드시 false
-        logging: true,
+        logging: config.get('NODE_ENV') === 'development' && config.get('DB_LOG_QUERIES') === 'true'
+          ? true : ['error', 'warn'],
       }),
     }),
     AuthModule,

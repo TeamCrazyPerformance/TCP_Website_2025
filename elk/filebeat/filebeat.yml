@@ -6,10 +6,7 @@ filebeat.inputs:
   # Docker container logs
   - type: container
     paths:
-      - '/var/lib/docker/containers/*/*.log'
-    processors:
-      - add_docker_metadata:
-          host: "unix:///var/run/docker.sock"
+      - '/var/lib/docker/containers/*/*-json.log*'
 
 # =============================================================================
 # Processors (Global)
@@ -20,16 +17,12 @@ processors:
       host: "unix:///var/run/docker.sock"
   - add_host_metadata:
       when.not.contains.tags: forwarded
-  # Exclude NestJS API (already sent via Winston TCP to Logstash)
+  # Only these Compose services need stdout collection. API uses Winston TCP.
   - drop_event:
       when:
-        equals:
-          container.name: "api"
-  # Exclude filebeat's own logs
-  - drop_event:
-      when:
-        equals:
-          container.name: "filebeat"
+        not:
+          regexp:
+            container.name: '^(reverse-proxy|web|db|pipeline-mysql|pipeline-migrate|tech-article-pipeline|logstash|elasticsearch|kibana)$'
 
 # =============================================================================
 # Output to Elasticsearch
@@ -37,18 +30,13 @@ processors:
 
 output.elasticsearch:
   hosts: ["elasticsearch:9200"]
+  bulk_max_size: 64
   username: "elastic"
   password: "${ELASTIC_PASSWORD}"
-  index: "docker-logs-%{+yyyy.MM.dd}"
+  index: "docker-logs-tcp-%{+yyyy.MM.dd}"
 
-# Index template settings
-setup.template.name: "docker-logs"
-setup.template.pattern: "docker-logs-*"
-setup.template.settings:
-  index.number_of_shards: 1
-  index.number_of_replicas: 0
-
-# Disable ILM (Index Lifecycle Management) for simplicity
+# Daily indices use the delete-only templates installed by log-policies.
+setup.template.enabled: false
 setup.ilm.enabled: false
 
 # =============================================================================

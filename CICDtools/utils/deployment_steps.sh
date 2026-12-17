@@ -90,7 +90,8 @@ cicd_deploy_pipeline() {
 cicd_deploy_api() {
   log_info "⚙️  Building the NestJS API image... / 새 API 이미지를 빌드합니다."
   cicd_compose build api
-  cicd_compose up -d db logstash
+  # API logging tolerates an unavailable ELK stack. Avoid rolling ELK on API-only deploys.
+  cicd_compose up -d db
   cicd_wait_service db healthy 180
 
   log_info "🧬 Running PostgreSQL migrations with the new API image... / 새 API 이미지로 DB 마이그레이션을 실행합니다."

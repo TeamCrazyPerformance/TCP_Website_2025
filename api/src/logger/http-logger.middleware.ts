@@ -14,20 +14,22 @@ export class HttpLoggerMiddleware implements NestMiddleware {
     ) { }
 
     use(req: Request, res: Response, next: NextFunction) {
-        const { method, originalUrl, ip } = req;
+        const { method, ip } = req;
+        const path = req.originalUrl.split('?', 1)[0];
         const userAgent = req.get('user-agent') || '';
         const startTime = Date.now();
 
         // 응답 완료 시 로깅
         res.on('finish', () => {
             const { statusCode } = res;
+            if (statusCode < 400 && /^\/health\/(live|ready|status)\/?$/.test(path)) return;
             const contentLength = res.get('content-length') || 0;
             const duration = Date.now() - startTime;
 
             const logData = {
                 type: 'http',
                 method,
-                url: originalUrl,
+                url: path,
                 statusCode,
                 contentLength,
                 duration: `${duration}ms`,
