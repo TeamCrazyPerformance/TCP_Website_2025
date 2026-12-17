@@ -3,6 +3,7 @@ import { MemberCleanupJob } from './member-cleanup.job';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Repository, LessThan, DataSource, FindOperator } from 'typeorm';
 import { User } from '../members/entities/user.entity';
+import { RefreshToken } from '../auth/entities/refresh-token.entity';
 
 describe('MemberCleanupJob (unit)', () => {
   let job: MemberCleanupJob;
@@ -31,6 +32,7 @@ describe('MemberCleanupJob (unit)', () => {
           provide: DataSource,
           useValue: {
             transaction: mockTransaction,
+            getRepository: jest.fn(),
           },
         },
       ],
@@ -39,6 +41,18 @@ describe('MemberCleanupJob (unit)', () => {
     job = module.get(MemberCleanupJob);
     repo = module.get(getRepositoryToken(User));
     dataSource = module.get(DataSource);
+  });
+
+  it('현재 시각 이전에 만료된 refresh token만 삭제한다', async () => {
+    const remove = jest.fn();
+    (dataSource.getRepository as jest.Mock).mockReturnValue({ delete: remove });
+    const before = Date.now();
+    await job.removeExpiredTokens();
+    expect(dataSource.getRepository).toHaveBeenCalledWith(RefreshToken);
+    const [filter] = remove.mock.calls[0];
+    expect(filter.expires_at.type).toBe('lessThan');
+    expect(filter.expires_at.value.getTime()).toBeGreaterThanOrEqual(before);
+    expect(filter.expires_at.value.getTime()).toBeLessThanOrEqual(Date.now());
   });
 
   it('2일 지난 soft delete 유저를 hard delete 한다', async () => {

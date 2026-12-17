@@ -1,5 +1,12 @@
+x-bounded-logs: &bounded-logs
+  driver: json-file
+  options:
+    max-size: "50m"
+    max-file: "3"
+
 services:
   mysql:
+    logging: *bounded-logs
     image: mysql:8.4
     environment:
       MYSQL_DATABASE: tcp_keyword_test

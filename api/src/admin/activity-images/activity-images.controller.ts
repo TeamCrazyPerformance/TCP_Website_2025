@@ -51,7 +51,7 @@ export class ActivityImagesController {
       { name: 'competition', maxCount: 1 },
       { name: 'study', maxCount: 1 },
       { name: 'mt', maxCount: 1 },
-    ]),
+    ], { limits: { files: 3, fileSize: 5 * 1024 * 1024 } }),
   )
   async upload(
     @UploadedFiles()

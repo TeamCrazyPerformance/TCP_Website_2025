@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, LessThan, DataSource } from 'typeorm';
+import { RefreshToken } from '../auth/entities/refresh-token.entity';
 import { User } from '../members/entities/user.entity';
 
 @Injectable()
@@ -13,6 +14,11 @@ export class MemberCleanupJob {
     private readonly userRepository: Repository<User>,
     private readonly dataSource: DataSource,
   ) {}
+
+  @Cron('15 3 * * *')
+  async removeExpiredTokens() {
+    await this.dataSource.getRepository(RefreshToken).delete({ expires_at: LessThan(new Date()) });
+  }
 
   // 매일 새벽 3시
   @Cron('0 3 * * *')

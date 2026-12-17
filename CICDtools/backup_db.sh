@@ -9,7 +9,7 @@ source "$SCRIPT_DIR/utils/runtime.sh"
 source "$SCRIPT_DIR/utils/backup_utils.sh"
 
 setup_logging "backup_db"
-cicd_require_commands docker gzip tar sha256sum mktemp openssl
+cicd_require_commands docker gzip tar sha256sum mktemp openssl flock du df
 
 label="${1:-manual}"
 if [[ ! "$label" =~ ^[A-Za-z0-9._-]+$ ]]; then
@@ -26,6 +26,11 @@ cicd_print_banner "💾" "Integrated Backup / 통합 백업" \
 
 mkdir -p "$CICD_BACKUP_ROOT"
 chmod 700 "$CICD_BACKUP_ROOT"
+exec 9>"$CICD_BACKUP_ROOT/.backup.lock"
+flock -n 9 || { log_error "A backup is already running."; exit 1; }
+mkdir -p "$CICD_PROJECT_ROOT/api/uploads" "$CICD_PROJECT_ROOT/api/json" "$CICD_PROJECT_ROOT/logs"
+cicd_backup_retention
+cicd_check_backup_capacity
 timestamp="$(date -u +'%Y%m%d_%H%M%S')"
 set_name="${timestamp}_${label}"
 final_dir="$CICD_BACKUP_ROOT/$set_name"
@@ -68,7 +73,6 @@ else
   log_warn "pipeline-mysql is not present; recording first-bootstrap NOT_PRESENT state. / 최초 구축 상태로 기록합니다."
 fi
 
-mkdir -p "$CICD_PROJECT_ROOT/api/uploads" "$CICD_PROJECT_ROOT/api/json" "$CICD_PROJECT_ROOT/logs"
 cicd_print_step 3 5 "📦" "Archive uploads, JSON assets, and logs / 파일 묶음 생성"
 cicd_as_root tar -czf "$temp_dir/files.tar.gz" -C "$CICD_PROJECT_ROOT" api/uploads api/json logs
 cicd_as_root chown "${SUDO_USER:-$(id -un)}" "$temp_dir/files.tar.gz" 2>/dev/null || true
@@ -95,17 +99,7 @@ chmod 600 "$temp_dir"/*
 mv "$temp_dir" "$final_dir"
 trap - EXIT
 
-# Keep at least ten sets; only remove sets older than 31 days when there are more.
 cicd_print_step 5 5 "🧹" "Apply safe retention policy / 안전한 보존 정책 적용"
-mapfile -t backup_sets < <(find "$CICD_BACKUP_ROOT" -mindepth 1 -maxdepth 1 -type d ! -name '.tmp.*' -printf '%p\n' | sort)
-if (( ${#backup_sets[@]} > 10 )); then
-  removable_count=$(( ${#backup_sets[@]} - 10 ))
-  for (( index=0; index<removable_count; index++ )); do
-    old_set="${backup_sets[$index]}"
-    if [[ -n "$(find "$old_set" -maxdepth 0 -mtime +31 -print -quit)" ]]; then
-      rm -rf -- "$old_set"
-    fi
-  done
-fi
+cicd_backup_retention
 
 log_success "🎉 Backup set created and verified: $set_name / 통합 백업 생성과 검증을 완료했습니다."

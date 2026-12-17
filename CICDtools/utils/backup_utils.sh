@@ -11,9 +11,13 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/runtime.sh"
 
 readonly CICD_BACKUP_ROOT="${CICD_BACKUP_ROOT_OVERRIDE:-$CICD_PROJECT_ROOT/../backups}"
 
+source "$(cd "$(dirname "$BASH_SOURCE")" && pwd)/retention.sh"
+
 cicd_latest_backup_set() {
-  [[ -d "$CICD_BACKUP_ROOT" ]] || return 1
-  find "$CICD_BACKUP_ROOT" -mindepth 1 -maxdepth 1 -type d ! -name '.tmp.*' -printf '%f\n' | sort | tail -n 1
+  local latest
+  latest="$(cicd_backup_sets | tail -n 1)"
+  [[ -n "$latest" ]] || return 1
+  basename -- "$latest"
 }
 
 cicd_resolve_backup_set() {
@@ -40,10 +44,10 @@ cicd_verify_backup_set() {
     log_error "Backup metadata or SHA256SUMS is missing."
     return 1
   }
-  (cd "$set_dir" && sha256sum --check --strict SHA256SUMS)
-  gzip -t "$set_dir/postgres.sql.gz"
+  (cd "$set_dir" && sha256sum --check --strict SHA256SUMS) || return 1
+  gzip -t "$set_dir/postgres.sql.gz" || return 1
   if grep -q '^pipeline_mysql=OK$' "$set_dir/metadata"; then
-    gzip -t "$set_dir/pipeline-mysql.sql.gz"
+    gzip -t "$set_dir/pipeline-mysql.sql.gz" || return 1
   elif ! grep -q '^pipeline_mysql=NOT_PRESENT$' "$set_dir/metadata"; then
     log_error "Backup has an invalid pipeline_mysql metadata state."
     return 1

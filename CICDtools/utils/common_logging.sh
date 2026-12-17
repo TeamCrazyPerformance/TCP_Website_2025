@@ -65,6 +65,11 @@ handle_exit() {
   fi
 }
 
+cicd_rotate_execution_logs() {
+  find "$1" -maxdepth 1 -type f -name 'execution_[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9].log' -mtime +29 -delete ||
+    log_warn "Could not expire old execution logs."
+}
+
 setup_logging() {
   local script_label="$1"
   local module_dir project_root log_dir log_file
@@ -72,6 +77,7 @@ setup_logging() {
   project_root="$(cd "$module_dir/../.." && pwd)"
   log_dir="$project_root/CICDtools/logs"
   mkdir -p "$log_dir"
+  cicd_rotate_execution_logs "$log_dir"
   log_file="$log_dir/execution_$(date +%Y-%m-%d).log"
 
   if [[ -z "${CICD_LOGGING_ACTIVE:-}" ]]; then

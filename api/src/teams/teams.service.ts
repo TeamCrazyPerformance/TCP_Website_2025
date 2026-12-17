@@ -11,6 +11,8 @@ import { ApplyTeamDto } from './dto/apply-team.dto';
 import { AddTeamRoleDto, UpdateTeamDto, UpdateTeamRoleDto } from './dto/update-team.dto';
 import * as fs from 'fs';
 import * as path from 'path';
+import { generated, referencedNames } from '../uploads/references';
+import { removeUpload } from '../uploads/upload';
 
 @Injectable()
 export class TeamsService {
@@ -317,6 +319,10 @@ export class TeamsService {
             throw new ForbiddenException('You are not allowed to delete this team');
         }
 
+        await this.teamRoleRepository.delete({ team: { id } });
+        await this.teamMemberRepository.delete({ team: { id } });
+        await this.teamRepository.delete(id);
+
         // 팀 이미지 삭제
         if (team.projectImage) {
             try {
@@ -326,10 +332,6 @@ export class TeamsService {
                 // 이미지 삭제 실패해도 팀 삭제는 계속 진행
             }
         }
-
-        await this.teamRoleRepository.delete({ team: { id } });
-        await this.teamMemberRepository.delete({ team: { id } });
-        await this.teamRepository.delete(id);
     }
 
     // 모집 상태 변경
@@ -478,58 +480,13 @@ export class TeamsService {
             throw new BadRequestException('No image URL provided');
         }
 
-        console.log(`[DELETE IMAGE] Starting deletion for: ${imageUrl}`);
+        const filename = path.basename(imageUrl.split(/[?#]/, 1)[0]);
+        if (!generated.teams.test(filename)) return;
 
-        try {
-            let filename: string;
-            
-            // URL 에서 파일명 추출 
-            if (imageUrl.startsWith('http')) {
-                // 전체 URL인 경우 (e.g., "http://localhost:3001/teams/filename.jpg")
-                const url = new URL(imageUrl);
-                const extractedFilename = url.pathname.split('/').pop();
-                if (!extractedFilename) {
-                    throw new BadRequestException('Invalid image URL - cannot extract filename from URL');
-                }
-                filename = extractedFilename;
-            } else if (imageUrl.startsWith('/teams/')) {
-                // 상대 경로인 경우 (e.g., "/teams/filename.jpg")
-                const extractedFilename = imageUrl.split('/').pop();
-                if (!extractedFilename) {
-                    throw new BadRequestException('Invalid image URL - cannot extract filename from path');
-                }
-                filename = extractedFilename;
-            } else if (imageUrl.includes('/')) {
-                // 일반적인 경로인 경우
-                const extractedFilename = imageUrl.split('/').pop();
-                if (!extractedFilename) {
-                    throw new BadRequestException('Invalid image URL - cannot extract filename from path');
-                }
-                filename = extractedFilename;
-            } else {
-                // 파일명만 있는 경우
-                filename = imageUrl;
-            }
-            
-            console.log(`[DELETE IMAGE] Extracted filename: ${filename}`);
-            
-            // Docker 개발/프로덕션 환경 모두 /var/app/uploads 사용
-            const filePath = path.join('/var/app', 'uploads', 'teams', filename);
-            console.log(`[DELETE IMAGE] Full path: ${filePath}`);
-            
-            // 파일이 존재하는지 확인하고 삭제
-            if (fs.existsSync(filePath)) {
-                fs.unlinkSync(filePath);
-                console.log(`[DELETE IMAGE] Successfully deleted file: ${filePath}`);
-            } else {
-                console.log(`[DELETE IMAGE] File not found: ${filePath}`);
-            }
-        } catch (error) {
-            // 파일 삭제 실패는 치명적이지 않으므로 로그만 기록
-            console.error('[DELETE IMAGE] Failed to delete image file:', error);
-            // 예외를 던지지 않음 - 비즈니스 로직에 영향을 주지 않기 위해
-        }
-        
-        console.log(`[DELETE IMAGE] Finished processing: ${imageUrl}`);
+        // The client may send a previous or shared image URL during a failed update.
+        const images = await this.teamRepository.find({ select: { projectImage: true } });
+        const names = referencedNames(images.map(image => ({ file: image.projectImage ?? null })));
+        if (names.has(filename)) return;
+        await removeUpload(path.join(process.cwd(), 'uploads', 'teams', filename));
     }
 }
